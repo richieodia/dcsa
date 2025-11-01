@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>DCSA Prototype v2 — Fullscreen Edition</title>
+<style>
+  :root {
+    --bg:#08101a; --card:#07121a; --neon:#06b6d4;
+    --accent:#7c3aed; --muted:#9aa8b2; --glass:rgba(255,255,255,0.03);
+  }
+  html,body{
+    margin:0;padding:0;height:100%;width:100%;overflow:hidden;
+    font-family:'Segoe UI',Roboto,sans-serif;
+    background:linear-gradient(180deg,#041018 0%,#07131b 100%);
+    color:#e6f6f9;display:flex;flex-direction:column;
+  }
+  header{
+    padding:10px 20px;display:flex;justify-content:space-between;align-items:center;
+    background:rgba(255,255,255,0.02);box-shadow:0 2px 10px rgba(0,0,0,0.4);
+  }
+  .logo{font-weight:800;color:var(--neon);font-size:20px}
+  .mode-pill{padding:6px 10px;border-radius:16px;font-weight:700;background:var(--glass);color:var(--neon)}
+  main{flex:1;display:flex;flex-wrap:wrap;align-items:stretch;justify-content:space-evenly;padding:10px;gap:10px;}
+  .panel{
+    flex:1 1 400px;background:var(--card);border-radius:10px;
+    box-shadow:0 6px 18px rgba(3,10,18,0.6);padding:16px;display:flex;flex-direction:column;
+  }
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  button, select, input[type="number"]{
+    appearance:none;border:0;background:linear-gradient(90deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));
+    color:inherit;padding:8px 12px;border-radius:8px;cursor:pointer;
+  }
+  button.primary{background:linear-gradient(90deg,var(--neon),var(--accent));color:#021018;font-weight:700;}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);gap:8px;flex:1;}
+  .cell{border-radius:8px;cursor:pointer;box-shadow:0 6px 18px rgba(2,8,12,0.6);
+        transition:transform 0.12s, filter 0.3s;}
+  .cell:hover{filter:brightness(1.2);}
+  .cell:active{transform:scale(0.96);}
+  .log{flex:1;min-height:200px;max-height:260px;background:rgba(255,255,255,0.02);
+       border-radius:8px;padding:10px;overflow-y:auto;font-size:13px;color:var(--muted);}
+  footer{text-align:center;font-size:12px;color:var(--muted);padding:6px 10px;}
+  @media (max-width:800px){
+    main{flex-direction:column;overflow:auto;animation:slideIn 0.6s ease;}
+    @keyframes slideIn{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+    .grid{grid-template-columns:repeat(3,1fr);}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">DCSA Prototype v2</div>
+  <div class="mode-pill" id="modePill">Setup Mode</div>
+</header>
+
+<main>
+  <div class="panel" style="max-width:600px;">
+    <h3>Interactive Grid</h3>
+    <div class="controls">
+      <button id="btnToggleMode">Switch to Login</button>
+      <button id="btnClear">Clear Template</button>
+      <button id="btnSave" class="primary">Save Template</button>
+      <select id="gridSize">
+        <option value="3">3×3</option>
+        <option value="4" selected>4×4</option>
+        <option value="5">5×5</option>
+      </select>
+      <label>Shift(ms): <input id="shiftMs" type="number" value="1000" style="width:80px"></label>
+      <button id="btnStart">Start</button>
+    </div>
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <div class="panel">
+    <h3>Console</h3>
+    <div class="log" id="log"></div>
+    <div style="margin-top:10px">
+      <strong>Template:</strong> <span id="templateTxt">None saved</span><br>
+      <strong>Status:</strong> <span id="statusTxt">Idle</span>
+    </div>
+  </div>
+</main>
+
+<footer>Dynamic Color-Shift Authentication — Conceptual Demo (v2)</footer>
+
+<script>
+const colorNames=["red","orange","yellow","green","blue","purple","pink","cyan","lime","teal"];
+const grid=document.getElementById('grid'),logEl=document.getElementById('log'),
+      modePill=document.getElementById('modePill'),statusTxt=document.getElementById('statusTxt'),
+      templateTxt=document.getElementById('templateTxt');
+let mode='setup',template=null,seq=[],map=[],timer=null,size=4,shift=1000;
+
+function log(m){logEl.innerHTML="<div>["+new Date().toLocaleTimeString()+"] "+m+"</div>"+logEl.innerHTML;}
+function randColor(){return colorNames[Math.floor(Math.random()*colorNames.length)];}
+function gen(){
+  map=[];grid.innerHTML='';
+  for(let i=0;i<size*size;i++){
+    const c=document.createElement('div');
+    c.className='cell';
+    const color=randColor();
+    map.push(color);
+    c.style.background=color;
+    c.dataset.i=i;
+    c.onclick=e=>clickCell(e.target);
+    grid.appendChild(c);
+  }
+}
+function shiftColors(){
+  map=map.map(()=>randColor());
+  grid.querySelectorAll('.cell').forEach((c,i)=>c.style.background=map[i]);
+}
+function clickCell(cell){
+  const i=cell.dataset.i,clr=map[i];
+  seq.push(clr);
+  log("Tapped "+i+" color "+clr);
+}
+function saveTemplate(){
+  if(seq.length<2){alert("Tap at least 2 squares");return;}
+  const data=JSON.stringify(seq);
+  localStorage.setItem('dcsa_template',data);
+  template=data;templateTxt.textContent="Saved pattern of "+seq.length+" taps";
+  seq=[];log("Template saved.");
+}
+function verifyLogin(){
+  if(!localStorage.getItem('dcsa_template')){alert("No saved template.");return;}
+  const saved=JSON.parse(localStorage.getItem('dcsa_template'));
+  if(JSON.stringify(seq)===JSON.stringify(saved)){
+    statusTxt.textContent="✅ Authentication Success";log("Login Success!");
+  }else{
+    statusTxt.textContent="❌ Authentication Failed";log("Login Failed");
+  }
+  seq=[];
+}
+function toggleMode(){
+  mode=mode==='setup'?'login':'setup';
+  modePill.textContent=mode==='setup'?'Setup Mode':'Login Mode';
+  statusTxt.textContent="Idle";
+  log("Switched to "+mode+" mode");
+}
+function start(){
+  size=parseInt(document.getElementById('gridSize').value);
+  shift=parseInt(document.getElementById('shiftMs').value);
+  gen();if(timer)clearInterval(timer);
+  timer=setInterval(shiftColors,shift);
+  log("Grid started "+size+"×"+size+" shift "+shift+"ms");
+}
+function clearTemplate(){
+  localStorage.removeItem('dcsa_template');
+  template=null;templateTxt.textContent="None saved";
+  log("Template cleared.");
+}
+document.getElementById('btnToggleMode').onclick=toggleMode;
+document.getElementById('btnStart').onclick=start;
+document.getElementById('btnSave').onclick=()=>{mode==='setup'?saveTemplate():verifyLogin();};
+document.getElementById('btnClear').onclick=clearTemplate;
+gen();shiftColors();log("Ready. Use Setup Mode to tap and Save Template.");
+</script>
+</body>
+</html>
